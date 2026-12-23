@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}业务端到端链路{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>业务端到端链路反查 · {{ biz.business_name }}</h2>
+  <p class="page-sub">所属分支：{{ biz.branch_name }} · 业务场景：{{ biz.business_scene }} ·
+    状态：<span class="tag {{ {'running':'ok','degraded':'warn','fault':'crit','stopped':'mute'}[biz.status] }}">
+    {{ {'running':'运行中','degraded':'质量劣化','fault':'故障','stopped':'停止'}[biz.status] }}</span></p>
+</div>
+
+<div class="stat-grid stat-grid-4">
+  <div class="stat-card stat-cyan"><div class="stat-title">时延</div><div class="big-num">{{ biz.latency_ms }}<small> ms</small></div><p>SLA 要求 ≤ {{ biz.sla_latency_ms }} ms</p></div>
+  <div class="stat-card stat-blue"><div class="stat-title">吞吐</div><div class="big-num">{{ biz.throughput_mbps }}<small> Mbps</small></div><p>SLA 要求 ≥ {{ biz.sla_throughput_mbps }} Mbps</p></div>
+  <div class="stat-card stat-purple"><div class="stat-title">丢包率</div><div class="big-num">{{ biz.loss_rate }}<small> %</small></div><p>端到端丢包</p></div>
+  <div class="stat-card {{ 'stat-red' if biz.availability < 99.5 else 'stat-green' }}"><div class="stat-title">可用率</div><div class="big-num">{{ biz.availability }}<small> %</small></div><p>业务可用率</p></div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>业务承载路径（端到端链路）</h3></div>
+  <div class="path-flow">
+    <span class="path-node path-terminal">接入终端</span><i class="path-arrow">→</i>
+    {% for d in devices %}
+    <a class="path-node path-dev {{ 'path-dev-alarm' if d.status == 'alarm' or d.status == 'fault' }}"
+       href="{{ url_for('quality_device', device_id=d.id) }}" title="{{ d.device_name }}">
+      {{ d.device_name }}<small>{{ {'core':'核心网','radio':'无线网','transport':'传输网'}[d.device_type] }}</small>
+    </a>
+    {% if not loop.last %}<i class="path-arrow">→</i>{% endif %}
+    {% endfor %}
+    <i class="path-arrow">→</i><span class="path-node path-end">业务出口</span>
+  </div>
+  <p class="panel-tip">点击链路中的任一网元可查看其性能趋势与受影响业务（正向查询）</p>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>业务关联网元清单</h3></div>
+  <table class="table">
+    <thead><tr><th>设备名称</th><th>设备类型</th><th>设备型号</th><th>厂商</th><th>部署位置</th><th>状态</th><th>活跃告警</th><th>性能详情</th></tr></thead>
+    <tbody>
+      {% for d in devices %}
+      <tr>
+        <td><b>{{ d.device_name }}</b></td>
+        <td>{{ {'core':'核心网','radio':'无线网','transport':'传输网'}[d.device_type] }}</td>
+        <td>{{ d.device_model }}</td>
+        <td>{{ d.vendor }}</td>
+        <td>{{ d.location }}</td>
+        <td><span class="tag {{ {'online':'ok','alarm':'warn','fault':'crit','offline':'mute'}[d.status] }}">
+          {{ {'online':'在线','alarm':'告警','fault':'故障','offline':'离线'}[d.status] }}</span></td>
+        <td><span class="{{ 'text-danger' if dev_alarm_cnt[d.id] > 0 }}">{{ dev_alarm_cnt[d.id] }}</span></td>
+        <td><a class="btn btn-sm" href="{{ url_for('quality_device', device_id=d.id) }}">查看</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

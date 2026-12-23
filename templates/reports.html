@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}运维统计分析{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>全网运维统计与分析</h2>
+  <p class="page-sub">自动汇总全网运维数据，统计专网运行质量、故障频次、运维闭环效率，为网络优化与运维考核提供数据支撑</p>
+</div>
+
+<div class="tab-row">
+  {% for p, label in [('day','日报'), ('week','周报'), ('month','月报')] %}
+  <a class="tab {{ 'tab-active' if period == p }}" href="{{ url_for('reports', period=p) }}">{{ label }}视图</a>
+  {% endfor %}
+  <span class="tab-note">当前 {{ period_name }} · 统计近 {{ {'day':1,'week':7,'month':30}[period] }} 天数据</span>
+  <a class="btn btn-sm" style="margin-left:auto" href="{{ url_for('reports_export') }}">导出报表 CSV</a>
+</div>
+
+{# 专网运行质量 #}
+<div class="panel">
+  <div class="panel-head"><h3>专网运行质量（按分支机构）</h3></div>
+  <table class="table">
+    <thead><tr><th>分支机构</th><th>业务可用总数</th><th>业务故障总数</th><th>业务可用率(平均)</th><th>质量趋势</th></tr></thead>
+    <tbody>
+      {% for r in biz_rows %}
+      <tr>
+        <td><b>{{ r.branch_name }}</b></td>
+        <td>{{ r.biz_running or 0 }} / {{ r.biz_total }}</td>
+        <td><span class="{{ 'text-danger' if r.biz_fault else '' }}">{{ r.biz_fault or 0 }}</span></td>
+        <td><span class="{{ 'text-danger' if r.avg_avail < 99.5 }}">{{ r.avg_avail }}%</span></td>
+        <td>
+          {% if r.biz_fault == 0 %}<span class="tag ok">稳定</span>
+          {% elif r.avg_avail >= 99.5 %}<span class="tag warn">需关注</span>
+          {% else %}<span class="tag crit">待优化</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{# 故障多维统计 #}
+<div class="panel">
+  <div class="panel-head"><h3>故障频次多维统计（{{ period_name }}口径）</h3></div>
+  <div class="chart-grid">
+    <div class="chart-box"><h4>按分支机构</h4><div id="chart-branch" class="mini-chart"></div></div>
+    <div class="chart-box"><h4>按故障类型</h4><div id="chart-type" class="mini-chart"></div></div>
+    <div class="chart-box"><h4>按厂商分布</h4><div id="chart-vendor" class="mini-chart"></div></div>
+    <div class="chart-box"><h4>告警日趋势</h4><div id="chart-trend" class="mini-chart"></div></div>
+  </div>
+  <table class="table table-narrow">
+    <thead><tr><th>统计维度</th><th>明细</th></tr></thead>
+    <tbody>
+      <tr><td>按分支机构</td>
+        <td>{% for r in fault_by_branch %}{{ r.branch_name }}：{{ r.c }} 次{% if not loop.last %} · {% endif %}{% endfor %}
+          {% if not fault_by_branch %}统计期内无故障{% endif %}</td></tr>
+      <tr><td>按故障类型</td>
+        <td>{% for r in fault_by_type %}{{ r.fault_type }}：{{ r.c }} 次{% if not loop.last %} · {% endif %}{% endfor %}
+          {% if not fault_by_type %}统计期内无故障{% endif %}</td></tr>
+      <tr><td>按厂商分布</td>
+        <td>{% for r in fault_by_vendor %}{{ r.vendor or '未关联设备' }}：{{ r.c }} 次{% if not loop.last %} · {% endif %}{% endfor %}
+          {% if not fault_by_vendor %}统计期内无故障{% endif %}</td></tr>
+    </tbody>
+  </table>
+</div>
+
+{# 工单闭环效率 #}
+<div class="panel">
+  <div class="panel-head"><h3>运维闭环效率</h3></div>
+  <div class="stat-grid stat-grid-4">
+    <div class="stat-card stat-blue"><div class="stat-title">工单总数</div><div class="big-num">{{ wo_summary.total }}</div></div>
+    <div class="stat-card stat-cyan"><div class="stat-title">自动建单率</div><div class="big-num">{{ wo_summary.auto_rate }}<small> %</small></div></div>
+    <div class="stat-card stat-green"><div class="stat-title">归档完成率</div><div class="big-num">{{ wo_summary.archive_rate }}<small> %</small></div></div>
+    <div class="stat-card stat-purple"><div class="stat-title">闭环率</div><div class="big-num">{{ wo_summary.closed_rate }}<small> %</small></div></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/echarts.min.js') }}"></script>
+<script>
+const fb = {{ fault_by_branch | map(attribute='c') | list | tojson }};
+const fbNames = {{ fault_by_branch | map(attribute='branch_name') | list | tojson }};
+const ft = {{ fault_by_type | map(attribute='c') | list | tojson }};
+const ftNames = {{ fault_by_type | map(attribute='fault_type') | list | tojson }};
+const fv = {{ fault_by_vendor | map(attribute='c') | list | tojson }};
+const fvNames = {{ fault_by_vendor | map(attribute='vendor') | list | tojson }};
+const trend = {{ alarm_trend | map(attribute='c') | list | tojson }};
+const trendDays = {{ alarm_trend | map(attribute='day') | list | tojson }};
+
+function pie(elId, names, values, colors) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const chart = echarts.init(el);
+  chart.setOption({
+    tooltip: {trigger: 'item'},
+    legend: {bottom: 0, textStyle: {fontSize: 10}},
+    series: [{
+      type: 'pie', radius: ['38%', '62%'], center: ['50%', '42%'],
+      label: {fontSize: 10, formatter: '{b}: {c}'},
+      data: names.map((n, i) => ({name: n, value: values[i],
+        itemStyle: {color: colors[i % colors.length]}}))
+    }]
+  });
+  window.addEventListener('resize', () => chart.resize());
+}
+pie('chart-branch', fbNames, fb, ['#0d6efd', '#20c997', '#fd7e14', '#6610f2']);
+pie('chart-type', ftNames, ft, ['#dc3545', '#fd7e14', '#ffc107', '#adb5bd']);
+pie('chart-vendor', fvNames, fv, ['#0d6efd', '#6610f2', '#20c997', '#fd7e14', '#ffc107']);
+
+(function () {
+  const el = document.getElementById('chart-trend');
+  if (!el) return;
+  const chart = echarts.init(el);
+  chart.setOption({
+    grid: {left: 34, right: 10, top: 14, bottom: 24},
+    tooltip: {trigger: 'axis'},
+    xAxis: {type: 'category', data: trendDays, axisLabel: {fontSize: 9}},
+    yAxis: {type: 'value', minInterval: 1, axisLabel: {fontSize: 9}},
+    series: [{type: 'bar', data: trend, barWidth: '45%', itemStyle: {color: '#0d6efd', borderRadius: [3, 3, 0, 0]}}]
+  });
+  window.addEventListener('resize', () => chart.resize());
+})();
+</script>
+{% endblock %}

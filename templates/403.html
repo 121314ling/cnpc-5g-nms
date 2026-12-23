@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}无权限{% endblock %}
+{% block content %}
+<div class="error-page">
+  <div class="error-code">403</div>
+  <h2>无权限访问</h2>
+  <p>当前账号的角色或所属机构无权访问该资源。分支机构账号仅可访问本机构范围内的数据。</p>
+  <a class="btn btn-primary" href="{{ url_for('dashboard') }}">返回首页</a>
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}手动创建工单{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>手动创建工单</h2>
+  <p class="page-sub">运维人员补充特殊故障、线下发现问题，手工录入工单信息</p>
+</div>
+<div class="panel panel-narrow">
+  <form method="post" class="flow-form">
+    {% if not branch_scope %}
+    <label>所属分支机构
+      <select name="branch_id" required>
+        {% for b in branch_list %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label>故障等级
+      <select name="priority">
+        {% for p, label in priority_names.items() %}
+        <option value="{{ p }}" {{ 'selected' if p == 'important' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>故障类型
+      <select name="fault_type">
+        {% for ft in ['设备故障','链路中断','质量劣化','终端故障'] %}
+        <option value="{{ ft }}">{{ ft }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>故障设备 * <input type="text" name="fault_device" placeholder="如：XX-无线网-BBU01"></label>
+    <label>故障内容 * <textarea name="fault_content" rows="3" placeholder="故障现象描述"></textarea></label>
+    <label>预估业务影响 <textarea name="business_impact" rows="2" placeholder="受影响的业务与范围"></textarea></label>
+    <button class="btn btn-primary" type="submit">创建工单</button>
+    <a class="btn" href="{{ url_for('workorders') }}">取消</a>
+  </form>
+</div>
+{% endblock %}

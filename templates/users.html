@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}用户权限{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>分级权限与账号管理</h2>
+  <p class="page-sub">总部、分支机构两级分权体系，操作权限分级隔离；按最小权限原则划分管理员、运维人员、查看人员</p>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>权限模型说明</h3></div>
+  <div class="perm-grid">
+    <div class="perm-card"><b>总部级账号</b><p>可查看、管理<b>全部</b>分支机构资源、故障、告警、工单、报表数据，配置全局规则</p></div>
+    <div class="perm-card"><b>分支机构账号</b><p>仅授权查看、操作<b>本分支机构</b>范围内资源与业务，不可跨分支访问其他分支数据</p></div>
+    <div class="perm-card"><b>角色细分</b><p>管理员 / 运维人员 / 查看人员，区分功能权限（增删改查、配置、派单）+ 数据范围权限</p></div>
+  </div>
+</div>
+
+<form method="get" class="filter-bar" style="justify-content: flex-end">
+  <a class="btn btn-primary btn-sm" href="#add-user" onclick="document.getElementById('add-user').open = true">+ 新增账号</a>
+</form>
+
+<div class="panel">
+  <div class="panel-head"><h3>账号列表（共 {{ users|length }} 个）</h3></div>
+  <table class="table">
+    <thead><tr><th>用户名</th><th>姓名</th><th>角色</th><th>所属机构</th><th>状态</th><th>创建时间</th><th>操作</th></tr></thead>
+    <tbody>
+      {% for u in users %}
+      <tr>
+        <td><code>{{ u.username }}</code></td>
+        <td><b>{{ u.real_name }}</b></td>
+        <td><span class="tag {{ {'admin':'crit','ops':'warn','viewer':'minor'}[u.role] }}">{{ role_names[u.role] }}</span></td>
+        <td>{{ u.branch_name or '总部' }}</td>
+        <td><span class="tag {{ 'ok' if u.status == 'active' else 'mute' }}">{{ '启用' if u.status == 'active' else '停用' }}</span></td>
+        <td>{{ u.created_time }}</td>
+        <td>
+          {% if u.username != session.get('username') %}
+          <form method="post" class="inline-form" action="{{ url_for('users_toggle', user_id=u.id) }}"
+                onsubmit="return confirm('确认{{ '停用' if u.status == 'active' else '启用' }}账号 {{ u.username }}？')">
+            <button class="btn btn-sm {{ 'btn-danger' if u.status == 'active' else '' }}" type="submit">
+              {{ '停用' if u.status == 'active' else '启用' }}</button>
+          </form>
+          {% else %}<span class="muted">当前登录账号</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<details class="panel collapse" id="add-user">
+  <summary>+ 新增账号</summary>
+  <form method="post" action="{{ url_for('users_add') }}" class="flow-form flow-form-inline">
+    <label>用户名 * <input type="text" name="username" required></label>
+    <label>姓名 * <input type="text" name="real_name" required></label>
+    <label>密码 *（不少于6位）<input type="password" name="password" minlength="6" required></label>
+    <label>角色
+      <select name="role">
+        <option value="viewer">查看人员</option>
+        <option value="ops">运维人员</option>
+        <option value="admin">管理员（总部）</option>
+      </select>
+    </label>
+    <label>所属机构
+      <select name="branch_id">
+        {% for b in branches %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+      </select>
+      <small class="muted">选择"管理员"角色时自动归为总部</small>
+    </label>
+    <button class="btn btn-primary" type="submit">创建账号</button>
+  </form>
+</details>
+{% endblock %}

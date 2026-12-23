@@ -1,0 +1,539 @@
+{% extends "base.html" %}
+{% block title %}监控大屏{% endblock %}
+{% block bodyclass %}cockpit-body{% endblock %}
+{% block content %}
+<div class="cockpit">
+  <!-- 顶部标题栏 -->
+  <div class="cockpit-head">
+    <div class="ch-left">
+
+      <div class="ch-left-txt">
+        <b>中国石油工业5G独立专网</b>
+        <span>CNPC 5G PRIVATE NETWORK</span>
+      </div>
+    </div>
+    <div class="ch-title">
+      <h1>总部统一综合网管平台 · 监控大屏</h1>
+      <p>UNIFIED INTEGRATED NETWORK MANAGEMENT · MONITORING SCREEN</p>
+    </div>
+    <div class="ch-right">
+      <div class="ch-clock"><b id="ck-time">--:--:--</b><span id="ck-date">----</span></div>
+      <div class="ch-status {{ 'ok' if active_cnt == 0 else 'warn' }}">
+        <i></i>{{ '全网运行正常' if active_cnt == 0 else '存在 ' ~ active_cnt ~ ' 条活跃告警' }}
+      </div>
+      <div class="ch-update">数据更新 {{ now_str }}</div>
+    </div>
+  </div>
+
+  <!-- 核心 KPI 指标 -->
+  <div class="kpi-row">
+    <div class="kpi-card k-blue">
+      <div class="kpi-ico">设</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.device_total }}<small>台</small></div>
+        <div class="kpi-label">全网设备总数</div>
+        <div class="kpi-sub">在线率 <b>{{ kpi.device_rate }}%</b></div></div>
+    </div>
+    <div class="kpi-card k-cyan">
+      <div class="kpi-ico">终</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.terminal_online }}<small>/{{ kpi.terminal_total }}</small></div>
+        <div class="kpi-label">终端在线数</div>
+        <div class="kpi-sub">接入终端在线</div></div>
+    </div>
+    <div class="kpi-card k-green">
+      <div class="kpi-ico">网</div>
+      <div class="kpi-body"><div class="kpi-val">{{ stats.network.rate }}<small>%</small></div>
+        <div class="kpi-label">网络设备在线率</div>
+        <div class="kpi-sub">网元 {{ stats.network.total }} 台 · 告警 {{ stats.network.alarm }}</div></div>
+    </div>
+    <div class="kpi-card k-red">
+      <div class="kpi-ico">告</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.active_alarm }}<small>条</small></div>
+        <div class="kpi-label">活跃告警</div>
+        <div class="kpi-sub">紧急 / 重要实时监测</div></div>
+    </div>
+    <div class="kpi-card k-orange">
+      <div class="kpi-ico">周</div>
+      <div class="kpi-body"><div class="kpi-val">{{ w7 }}<small>条</small></div>
+        <div class="kpi-label">近7日告警</div>
+        <div class="kpi-sub">近30日 {{ w30 }} 条</div></div>
+    </div>
+    <div class="kpi-card k-orange">
+      <div class="kpi-ico">障</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.open_fault }}<small>起</small></div>
+        <div class="kpi-label">未闭环故障</div>
+        <div class="kpi-sub">待处理 / 处理中</div></div>
+    </div>
+    <div class="kpi-card k-blue">
+      <div class="kpi-ico">业</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.biz_running }}<small>/{{ kpi.biz_total }}</small></div>
+        <div class="kpi-label">运行中业务</div>
+        <div class="kpi-sub">全部专网业务</div></div>
+    </div>
+    <div class="kpi-card k-green">
+      <div class="kpi-ico">质</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.biz_avail }}<small>%</small></div>
+        <div class="kpi-label">业务平均可用率</div>
+        <div class="kpi-sub">端到端 SLA</div></div>
+    </div>
+    <div class="kpi-card k-purple">
+      <div class="kpi-ico">单</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.wo_open }}<small>单</small></div>
+        <div class="kpi-label">未闭环工单</div>
+        <div class="kpi-sub">闭环率 <b>{{ kpi.wo_close_rate }}%</b></div></div>
+    </div>
+    <div class="kpi-card k-cyan">
+      <div class="kpi-ico">资</div>
+      <div class="kpi-body"><div class="kpi-val">{{ kpi.res_avg_usage }}<small>%</small></div>
+        <div class="kpi-label">资源平均负载</div>
+        <div class="kpi-sub">高负载 <b>{{ kpi.res_abnormal }}</b> 项</div></div>
+    </div>
+  </div>
+
+  <!-- 主体三栏 -->
+  <div class="cockpit-main">
+    <!-- 左栏 -->
+    <div class="col-left">
+      <div class="ck-panel">
+        <div class="ck-panel-head"><h3>设备运行状态分布</h3></div>
+        <div id="chart-status" class="ck-chart"></div>
+      </div>
+      <div class="ck-panel">
+        <div class="ck-panel-head"><h3>活跃告警等级分布</h3></div>
+        <div id="chart-level" class="ck-chart"></div>
+      </div>
+      <div class="ck-panel flex-1">
+        <div class="ck-panel-head"><h3>资源使用率 TOP5</h3></div>
+        <div id="chart-res" class="ck-chart"></div>
+      </div>
+      <div class="ck-panel">
+        <div class="ck-panel-head"><h3>网元类型分布</h3></div>
+        <div id="chart-devtype" class="ck-chart"></div>
+      </div>
+    </div>
+
+    <!-- 中栏 -->
+    <div class="col-mid">
+      <div class="ck-panel map-panel">
+        <div class="ck-panel-head">
+          <h3>全网专网组网拓扑 · 总部与四试点</h3>
+          <span class="ck-tip">总部河北廊坊 · 四试点覆盖全国 · 悬停查看厂区 / 点击下钻</span>
+        </div>
+        <div id="chart-nms" class="map-chart"></div>
+        <div class="ck-legend">
+          <span><i class="lg-hq"></i>集团总部</span>
+          <span><i style="background:#2ee6a8"></i>运行正常</span>
+          <span><i style="background:#ff9f40"></i>存在告警</span>
+          <span><i style="background:#ff5b5b"></i>存在故障</span>
+          <span><i style="background:#7fa6c9"></i>下属厂区</span>
+          <span class="lg-space">空天地一体 · 应急通信保障</span>
+        </div>
+      </div>
+
+      <!-- 四试点指标卡 -->
+      <div class="branch-row">
+        {% for item in per_branch %}
+        {% set b = item.branch %}{% set s = item.stats.all %}{% set geo = geo_map.get(b.code, {}) %}
+        <a class="branch-card {{ 'has-alarm' if item.alarm > 0 else '' }}"
+           href="{{ url_for('quality', branch_id=b.id) }}">
+          <div class="bc-name">{{ b.name }}</div>
+          <div class="bc-loc">{{ geo.city or b.location }} · 厂区 {{ geo.plants|length if geo.plants else 0 }} 个</div>
+          <div class="bc-plants" title="{{ geo.plants | map(attribute='name') | join(' / ') }}">{{ geo.plants | map(attribute='name') | join(' / ') }}</div>
+          <div class="bc-metrics">
+            <div><span>在线率</span><b>{{ s.rate }}%</b></div>
+            <div><span>告警</span><b class="{{ 'tx-red' if item.alarm else 'tx-green' }}">{{ item.alarm }}</b></div>
+            <div><span>故障</span><b class="{{ 'tx-red' if item.fault else 'tx-green' }}">{{ item.fault }}</b></div>
+            <div><span>可用率</span><b>{{ '%.2f'|format(item.biz_avail) }}%</b></div>
+          </div>
+          <div class="bc-bar"><i style="width: {{ s.rate }}%"></i></div>
+        </a>
+        {% endfor %}
+      </div>
+
+      <div class="ck-row2">
+        <div class="ck-panel flex-1">
+          <div class="ck-panel-head"><h3>近7日告警趋势</h3></div>
+          <div id="chart-trend" class="ck-chart"></div>
+        </div>
+        <div class="ck-panel flex-1">
+          <div class="ck-panel-head"><h3>网元类型与工单状态</h3></div>
+          <div id="chart-type" class="ck-chart"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏 -->
+    <div class="col-right">
+      <div class="ck-panel">
+        <div class="ck-panel-head"><h3>各分支运行健康度</h3></div>
+        <div class="health-list">
+          {% for item in per_branch %}
+          {% set s = item.stats.all %}
+          <div class="health-item">
+            <div class="hi-top"><span>{{ item.branch.name }}</span>
+              <b class="{{ 'tx-red' if s.rate < 95 else ('tx-orange' if s.rate < 99 else 'tx-green') }}">{{ s.rate }}%</b></div>
+            <div class="hi-bar"><i style="width: {{ s.rate }}%"></i></div>
+            <div class="hi-sub">告警 {{ item.alarm }} · 故障 {{ item.fault }} · 工单 {{ item.wo_open }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="ck-panel">
+        <div class="ck-panel-head"><h3>业务场景分布</h3></div>
+        <div id="chart-scene" class="ck-chart"></div>
+      </div>
+      <div class="ck-panel">
+        <div class="ck-panel-head"><h3>工单状态分布</h3></div>
+        <div id="chart-wostatus" class="ck-chart"></div>
+      </div>
+      <div class="ck-panel flex-1">
+        <div class="ck-panel-head"><h3>实时活跃告警</h3><span class="live-dot"></span></div>
+        <div class="ck-alarm-scroll" id="ck-alarm-scroll">
+          {% for a in active_alarms %}
+          <div class="ck-alarm-item">
+            <span class="ck-a-dot {{ 'd-crit' if a.alarm_level == 'critical' else ('d-warn' if a.alarm_level == 'major' else 'd-minor') }}"></span>
+            <div class="ck-a-body">
+              <div class="ck-a-title">{{ a.alarm_title }}</div>
+              <div class="ck-a-meta">{{ a.branch_name }} · {{ a.device_name or '-' }} · {{ a.alarm_time[5:16] }}</div>
+            </div>
+          </div>
+          {% else %}<p class="ck-empty">当前无活跃告警</p>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/echarts.min.js') }}"></script>
+<script>
+/* 大屏等比自适应：固定 1920×1080 画布整体缩放居中，适配任意屏幕比例 */
+(function () {
+  var DW = 1920, DH = 1080;
+  var box = document.getElementById('screen-scale');
+  function fit() {
+    if (!box) return;
+    var sw = window.innerWidth, sh = window.innerHeight;
+    var s = Math.min(sw / DW, sh / DH);
+    var tx = Math.round((sw - DW * s) / 2), ty = Math.round((sh - DH * s) / 2);
+    box.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('load', fit);
+  document.addEventListener('DOMContentLoaded', fit);
+})();
+</script>
+<script>
+const COLORS = {
+  online: '#2ee6a8', alarm: '#ff9f40', fault: '#ff5b5b', offline: '#5a7591',
+  critical: '#ff5b5b', major: '#ff9f40', minor: '#f6c445', info: '#5aa9ff',
+  cyan: '#14d1ff', blue: '#2f7bff', green: '#2ee6a8', purple: '#a06cff'
+};
+const AXIS = {axisLine: {lineStyle: {color: '#20466e'}}, axisLabel: {color: '#7fa6c9', fontSize: 10},
+              splitLine: {lineStyle: {color: 'rgba(32,70,110,0.35)'}}};
+
+function initChart(id) { const el = document.getElementById(id); return el ? echarts.init(el) : null; }
+
+/* 1. 设备状态环形 */
+(function () {
+  const c = initChart('chart-status'); if (!c) return;
+  const d = {{ status_dist | tojson }};
+  const rate = {{ kpi.device_rate }};
+  c.setOption({
+    tooltip: {trigger: 'item', formatter: '{b}: {c} ({d}%)'},
+    legend: {bottom: 0, itemWidth: 9, itemHeight: 9, textStyle: {color: '#9dc0e0', fontSize: 11}},
+    series: [{
+      type: 'pie', radius: ['52%', '72%'], center: ['50%', '44%'],
+      avoidLabelOverlap: true, label: {show: true, position: 'center',
+        formatter: '{a|' + rate + '%}\n{b|设备在线率}',
+        rich: {a: {color: '#14d1ff', fontSize: 22, fontWeight: 'bold'}, b: {color: '#7fa6c9', fontSize: 11, padding: [4, 0, 0, 0]}}},
+      labelLine: {show: false},
+      data: [
+        {name: '在线', value: d.online, itemStyle: {color: COLORS.online}},
+        {name: '告警', value: d.alarm, itemStyle: {color: COLORS.alarm}},
+        {name: '故障', value: d.fault, itemStyle: {color: COLORS.fault}},
+        {name: '离线', value: d.offline, itemStyle: {color: COLORS.offline}}
+      ]
+    }]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 2. 告警等级玫瑰图 */
+(function () {
+  const c = initChart('chart-level'); if (!c) return;
+  const d = {{ alarm_level_dist | tojson }};
+  c.setOption({
+    tooltip: {trigger: 'item', formatter: '{b}: {c}'},
+    legend: {bottom: 0, itemWidth: 9, itemHeight: 9, textStyle: {color: '#9dc0e0', fontSize: 11}},
+    series: [{
+      type: 'pie', radius: ['25%', '68%'], center: ['50%', '42%'], roseType: 'radius',
+      itemStyle: {borderRadius: 4, borderColor: '#0a1a2f', borderWidth: 2},
+      label: {color: '#9dc0e0', fontSize: 10, formatter: '{b}\n{c}'},
+      labelLine: {lineStyle: {color: '#20466e'}},
+      data: [
+        {name: '紧急', value: d.critical, itemStyle: {color: COLORS.critical}},
+        {name: '重要', value: d.major, itemStyle: {color: COLORS.major}},
+        {name: '次要', value: d.minor, itemStyle: {color: COLORS.minor}},
+        {name: '提示', value: d.info, itemStyle: {color: COLORS.info}}
+      ]
+    }]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 3. 资源使用率 TOP5 横向条 */
+(function () {
+  const c = initChart('chart-res'); if (!c) return;
+  const rows = {{ top_res | map(attribute='resource_name') | list | tojson }};
+  const pct = {{ top_res | map(attribute='pct') | list | tojson }};
+  const branch = {{ top_res | map(attribute='branch_name') | list | tojson }};
+  c.setOption({
+    grid: {left: 6, right: 46, top: 6, bottom: 6, containLabel: true},
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'},
+      formatter: p => { const i = p[0].dataIndex; return branch[i] + '<br>' + rows[i] + '<br>使用率 ' + pct[i] + '%'; }},
+    xAxis: {type: 'value', max: 100, ...AXIS},
+    yAxis: {type: 'category', data: rows.map(r => r.length > 8 ? r.slice(0, 8) + '…' : r),
+      axisLine: {lineStyle: {color: '#20466e'}}, axisLabel: {color: '#9dc0e0', fontSize: 10}},
+    series: [{
+      type: 'bar', data: pct, barWidth: '52%',
+      label: {show: true, position: 'right', formatter: '{c}%', color: '#9dc0e0', fontSize: 10},
+      itemStyle: {borderRadius: [0, 4, 4, 0],
+        color: p => p.value >= 90 ? COLORS.fault : (p.value >= 80 ? COLORS.alarm : COLORS.cyan)}
+    }]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 4. 近7日告警趋势 */
+(function () {
+  const c = initChart('chart-trend'); if (!c) return;
+  const days = {{ alarm_trend_7d | map(attribute='d') | list | tojson }};
+  const vals = {{ alarm_trend_7d | map(attribute='c') | list | tojson }};
+  c.setOption({
+    grid: {left: 6, right: 14, top: 16, bottom: 4, containLabel: true},
+    tooltip: {trigger: 'axis'},
+    xAxis: {type: 'category', data: days.map(d => d.slice(5)), ...AXIS},
+    yAxis: {type: 'value', minInterval: 1, ...AXIS},
+    series: [{
+      type: 'line', data: vals, smooth: true, showSymbol: false,
+      lineStyle: {color: COLORS.cyan, width: 2, shadowColor: 'rgba(20,209,255,0.6)', shadowBlur: 10},
+      areaStyle: {color: {type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+        colorStops: [{offset: 0, color: 'rgba(20,209,255,0.45)'}, {offset: 1, color: 'rgba(20,209,255,0.02)'}]}}
+    }]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 5. 网元类型柱状 + 工单状态环形 */
+(function () {
+  const c = initChart('chart-type'); if (!c) return;
+  const dt = {{ dev_type_dist | tojson }};
+  const ws = {{ wo_status_dist | tojson }};
+  c.setOption({
+    tooltip: {trigger: 'axis'},
+    legend: {bottom: 0, itemWidth: 9, itemHeight: 9, textStyle: {color: '#9dc0e0', fontSize: 10},
+             data: ['核心网', '无线网', '传输网', '工单']},
+    grid: {left: 6, right: 10, top: 16, bottom: 30, containLabel: true},
+    xAxis: {type: 'category', data: ['核心网', '无线网', '传输网', '待处理工单'], ...AXIS},
+    yAxis: {type: 'value', minInterval: 1, ...AXIS},
+    series: [{
+      type: 'bar', barWidth: '42%',
+      data: [
+        {value: dt.core, itemStyle: {color: COLORS.blue}},
+        {value: dt.radio, itemStyle: {color: COLORS.cyan}},
+        {value: dt.transport, itemStyle: {color: COLORS.purple}},
+        {value: Object.values(ws).reduce((a, b) => a + b, 0), itemStyle: {color: COLORS.green}}
+      ],
+      label: {show: true, position: 'top', color: '#9dc0e0', fontSize: 10},
+      itemStyle: {borderRadius: [4, 4, 0, 0]}
+    }]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 6. 业务场景分布（横向条形） */
+(function () {
+  const c = initChart('chart-scene'); if (!c) return;
+  const rows = {{ biz_scene_dist | tojson }};
+  c.setOption({
+    grid: {left: 6, right: 30, top: 6, bottom: 2, containLabel: true},
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: '{b}: {c} 条'},
+    xAxis: {type: 'value', minInterval: 1, ...AXIS},
+    yAxis: {type: 'category', data: rows.map(r => r.scene),
+      axisLine: {lineStyle: {color: '#20466e'}}, axisLabel: {color: '#9dc0e0', fontSize: 10}},
+    series: [{
+      type: 'bar', barWidth: '50%',
+      data: rows.map((r, i) => ({value: r.c, itemStyle: {borderRadius: [0, 4, 4, 0],
+        color: [COLORS.cyan, COLORS.blue, COLORS.green, COLORS.purple, COLORS.alarm][i % 5]}})),
+      label: {show: true, position: 'right', color: '#9dc0e0', fontSize: 10}
+    }]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 6b. 工单状态分布环形 */
+(function () {
+  const c = initChart('chart-wostatus'); if (!c) return;
+  const ws = {{ wo_status_dist | tojson }};
+  const names = {created: '待派发', dispatched: '已派发', processing: '处理中',
+                 feedback: '待审核', closed: '已闭环', archived: '已归档'};
+  const cols = [COLORS.alarm, COLORS.cyan, COLORS.blue, COLORS.major, COLORS.green, COLORS.purple];
+  const data = Object.keys(ws).map((k, i) => ({name: names[k] || k, value: ws[k],
+    itemStyle: {color: cols[i % cols.length]}}));
+  c.setOption({
+    tooltip: {trigger: 'item', formatter: '{b}: {c} 单 ({d}%)'},
+    legend: {type: 'scroll', bottom: 0, itemWidth: 8, itemHeight: 8, textStyle: {color: '#9dc0e0', fontSize: 9}},
+    series: [{type: 'pie', radius: ['40%', '62%'], center: ['50%', '42%'],
+      itemStyle: {borderColor: '#0a1a2f', borderWidth: 2},
+      label: {show: false}, labelLine: {show: false}, data: data}]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 6c. 网元类型分布（横向条形） */
+(function () {
+  const c = initChart('chart-devtype'); if (!c) return;
+  const dt = {{ dev_type_dist | tojson }};
+  c.setOption({
+    grid: {left: 6, right: 30, top: 4, bottom: 2, containLabel: true},
+    tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}, formatter: '{b}: {c} 台'},
+    xAxis: {type: 'value', minInterval: 1, ...AXIS},
+    yAxis: {type: 'category', data: ['核心网', '无线网', '传输网'],
+      axisLine: {lineStyle: {color: '#20466e'}}, axisLabel: {color: '#9dc0e0', fontSize: 10}},
+    series: [{type: 'bar', barWidth: '50%',
+      data: [
+        {value: dt.core, itemStyle: {borderRadius: [0, 4, 4, 0], color: COLORS.blue}},
+        {value: dt.radio, itemStyle: {borderRadius: [0, 4, 4, 0], color: COLORS.cyan}},
+        {value: dt.transport, itemStyle: {borderRadius: [0, 4, 4, 0], color: COLORS.purple}}
+      ],
+      label: {show: true, position: 'right', color: '#9dc0e0', fontSize: 10}}]
+  });
+  window.addEventListener('resize', () => c.resize());
+})();
+
+/* 7. 中国地图 · 总部与四试点组网拓扑 */
+(function () {
+  const c = initChart('chart-nms'); if (!c) return;
+  let hq = {}, branches = [];
+  // 只保留总部与四试点所在省份的名称（简称），其余省份不显示文字
+  const PROV_SHORT = {
+    '河北省': '河北', '新疆维吾尔自治区': '新疆', '陕西省': '陕西',
+    '辽宁省': '辽宁', '江苏省': '江苏'
+  };
+
+  function statusColor(b) {
+    if ((b.dev_fault || 0) > 0) return '#ff5b5b';
+    if ((b.active_alarm || 0) > 0) return '#ff9f40';
+    return '#2ee6a8';
+  }
+
+  function build() {
+    const effData = branches.map(b => ({
+      name: b.name, value: [b.geo.lng, b.geo.lat], branchId: b.id, bData: b,
+      itemStyle: {color: statusColor(b), shadowColor: statusColor(b), shadowBlur: 14}
+    }));
+    const hqData = [{name: hq.name, value: [hq.lng, hq.lat]}];
+    const lineData = branches.map(b => ({coords: [[hq.lng, hq.lat], [b.geo.lng, b.geo.lat]]}));
+    const plantData = [], plantLinks = [];
+    branches.forEach(b => (b.geo.plants || []).forEach(p => {
+      plantData.push({name: p.name, value: [p.lng, p.lat], branchId: b.id, branchName: b.name});
+      plantLinks.push({coords: [[b.geo.lng, b.geo.lat], [p.lng, p.lat]]});
+    }));
+
+    c.setOption({
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: 'rgba(6,20,38,0.94)', borderColor: '#1e5f96', borderWidth: 1,
+        textStyle: {color: '#dcecff', fontSize: 12},
+        formatter: p => {
+          if (p.seriesName === '总部') {
+            return '<b style="color:#ffd166">' + hq.name + '</b><br>集团总部 · ' + hq.city +
+                   '<br>全国专网集中管控 · 统一网管 · 数据分发服务';
+          }
+          if (p.seriesName === '试点') {
+            const b = p.data.bData;
+            const plants = (b.geo.plants || []).map(x => x.name).join('、');
+            const rate = Math.round((b.dev_online || 0) / (b.dev_total || 1) * 100);
+            return '<b style="color:#6fe7ff">' + b.name + '</b>　' + b.geo.city +
+                   '<br>下属厂区：' + plants +
+                   '<br>网络设备 ' + b.dev_total + ' 台（在线率 ' + rate + '% · 告警 ' + b.dev_alarm +
+                   ' · 故障 ' + b.dev_fault + '）' +
+                   '<br>终端 ' + b.term_total + ' 台（在线 ' + b.term_online + '）' +
+                   '<br>活跃告警 ' + b.active_alarm + ' · 业务可用率 ' + (b.biz_avail || '-') + '%';
+          }
+          if (p.seriesName === '厂区') {
+            return '<span style="color:#8fb4d6">厂区 · ' + p.data.branchName + '</span><br><b>' + p.name + '</b>';
+          }
+          return p.name;
+        }
+      },
+      geo: {
+        map: 'china', roam: true, scaleLimit: {min: 1, max: 6},
+        layoutCenter: ['50%', '50%'], layoutSize: '115%', aspectScale: 0.9,
+        itemStyle: {areaColor: '#12395c', borderColor: '#3b86c4', borderWidth: 1,
+          shadowColor: 'rgba(20,209,255,0.5)', shadowBlur: 24},
+        emphasis: {itemStyle: {areaColor: '#1b5a8c'}, label: {show: false}},
+        label: {show: true, color: '#6fa8d4', fontSize: 11,
+          formatter: p => PROV_SHORT[p.name] || ''},
+        silent: true
+      },
+      series: [
+        {name: '厂区链路', type: 'lines', coordinateSystem: 'geo', zlevel: 1,
+          lineStyle: {color: '#3b6ea5', width: 1, opacity: 0.5, curveness: 0.1},
+          data: plantLinks, silent: true},
+        {name: '专网链路', type: 'lines', coordinateSystem: 'geo', zlevel: 2,
+          effect: {show: true, period: 4, trailLength: 0.6, color: '#6fe7ff', symbolSize: 4},
+          lineStyle: {color: '#14d1ff', width: 1.6, opacity: 0.6, curveness: 0.25}, data: lineData},
+        {name: '厂区', type: 'scatter', coordinateSystem: 'geo', zlevel: 3,
+          symbolSize: 8, itemStyle: {color: '#7fa6c9'}, data: plantData,
+          label: {show: true, position: 'bottom', fontSize: 10, color: '#8fb4d6', formatter: p => p.name}},
+        {name: '试点', type: 'effectScatter', coordinateSystem: 'geo', zlevel: 4,
+          symbolSize: 19, rippleEffect: {brushType: 'stroke', scale: 3}, data: effData,
+          label: {show: true, position: 'right', color: '#eaf6ff', fontSize: 12, lineHeight: 16,
+            formatter: p => p.name}},
+        {name: '总部', type: 'scatter', coordinateSystem: 'geo', zlevel: 5,
+          symbol: 'pin', symbolSize: 44, data: hqData,
+          itemStyle: {color: '#ffd166', shadowColor: '#ffd166', shadowBlur: 20},
+          label: {show: true, position: 'top', color: '#ffe9a8', fontSize: 11, fontWeight: 'bold', lineHeight: 14,
+            formatter: '中国石油管道局通信公司\n河北·廊坊'}}
+      ]
+    }, true);
+  }
+
+  Promise.all([
+    fetch('/static/js/china.json').then(r => r.json()),
+    fetch('/api/nms_topology').then(r => r.json())
+  ]).then(([geo, res]) => {
+    echarts.registerMap('china', geo);
+    hq = res.hq || {};
+    branches = (res.branches || []).filter(b => b.geo && b.geo.lng);
+    build();
+    c.on('click', p => {
+      const bid = p.data && p.data.branchId;
+      if (bid) location.href = '/quality?branch_id=' + bid;
+    });
+    let rzTimer = null;
+    window.addEventListener('resize', () => { c.resize(); clearTimeout(rzTimer); rzTimer = setTimeout(build, 300); });
+  });
+})();
+
+/* 时钟 + 告警滚动 */
+(function () {
+  function tick() {
+    const t = new Date();
+    const p = x => String(x).padStart(2, '0');
+    const w = ['周日','周一','周二','周三','周四','周五','周六'][t.getDay()];
+    document.getElementById('ck-time').textContent = p(t.getHours()) + ':' + p(t.getMinutes()) + ':' + p(t.getSeconds());
+    document.getElementById('ck-date').textContent = t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) + ' ' + w;
+  }
+  tick(); setInterval(tick, 1000);
+  const box = document.getElementById('ck-alarm-scroll');
+  if (box) setInterval(() => {
+    if (box.scrollHeight <= box.clientHeight) return;
+    box.appendChild(box.children[0]);
+  }, 2600);
+})();
+</script>
+{% endblock %}

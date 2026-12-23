@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}资源统筹管理{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>全网专网资源统筹管理</h2>
+  <p class="page-sub">统一汇总全网切片资源、带宽资源、端口资源、网络终端接入资源情况，自动形成全网资源台账，支撑全网资源盘点、调度优化、扩容规划</p>
+</div>
+
+{# 资源总览：按分支机构 x 资源类型统计，点击可查看资源列表 #}
+<div class="panel">
+  <div class="panel-head"><h3>资源总览</h3><span class="panel-tip">点击卡片可筛选对应资源列表</span></div>
+  <div class="overview-grid">
+    {% for (bname, rtype), o in overview.items() %}
+    <a class="overview-card {{ {'normal':'ov-ok','alarm':'ov-warn','full':'ov-crit'}[ 'full' if o['full'] else ('alarm' if o['alarm'] else 'normal') ] }}"
+       href="{{ url_for('resources', branch_id=branch_map[bname], resource_type=rtype) }}">
+      <b>{{ bname }} · {{ {'slice':'切片资源','bandwidth':'带宽资源','port':'端口资源'}[rtype] }}</b>
+      <div class="ov-nums">
+        <span>共 {{ o['total'] }}</span>
+        <span class="ok">正常 {{ o['normal'] }}</span>
+        {% if o['alarm'] %}<span class="warn">预警 {{ o['alarm'] }}</span>{% endif %}
+        {% if o['full'] %}<span class="crit">高负载 {{ o['full'] }}</span>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  {% if not branch_scope %}
+  <label>分支机构
+    <select name="branch_id">
+      <option value="">全部</option>
+      {% for b in branches %}
+      <option value="{{ b.id }}" {{ 'selected' if branch_filter == b.id|string }}>{{ b.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>资源类型
+    <select name="resource_type">
+      <option value="">全部</option>
+      {% for t, label in type_names.items() %}
+      <option value="{{ t }}" {{ 'selected' if type_filter == t }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+</form>
+
+<div class="panel">
+  <div class="panel-head"><h3>资源台账（共 {{ resources|length }} 条）</h3></div>
+  <table class="table">
+    <thead><tr>
+      <th>资源名称</th><th>资源标识</th><th>所属分支</th><th>资源类型</th><th>网络类型</th><th>容量 / 已用</th><th>使用率</th><th>状态</th><th>详情</th>
+    </tr></thead>
+    <tbody>
+      {% for r in resources %}
+      {% set pct = (r.used / r.capacity * 100) | round(1) if r.capacity else 0 %}
+      <tr>
+        <td><b>{{ r.resource_name }}</b></td>
+        <td>{{ r.resource_code }}</td>
+        <td>{{ r.branch_name }}</td>
+        <td>{{ {'slice':'切片资源','bandwidth':'带宽资源','port':'端口资源'}[r.resource_type] }}</td>
+        <td>{{ {'core':'核心网','radio':'无线网','transport':'传输网'}[r.network_type] }}</td>
+        <td>{{ r.capacity }} {{ r.unit }} / {{ r.used }} {{ r.unit }}</td>
+        <td><span class="rate-bar {{ 'rate-warn' if pct >= 80 }}"><i style="width: {{ pct }}%"></i></span> {{ pct }}%</td>
+        <td><span class="tag {{ {'normal':'ok','alarm':'warn','full':'crit'}[r.status] }}">
+          {{ {'normal':'正常','alarm':'预警','full':'高负载'}[r.status] }}</span></td>
+        <td><a class="btn btn-sm" href="{{ url_for('resource_detail', res_id=r.id) }}">详情</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// branch_map 由模板注入供总览卡片构造筛选链接
+window.branchMap = {{ branch_map | tojson }};
+</script>
+{% endblock %}

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}总部统一综合网管平台{% endblock %} - 中国石油工业5G独立专网</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+{% if request.endpoint == 'dashboard' %}
+<div class="screen-scale" id="screen-scale">
+{% endif %}
+{% if session.get('user_id') %}
+<header class="topbar">
+  <div class="topbar-brand">
+
+    <span class="brand-text">中国石油工业5G独立专网 · 总部统一综合网管平台</span>
+  </div>
+  <nav class="topbar-nav">
+    <a href="{{ url_for('dashboard') }}" class="{{ 'active' if active_nav == 'dashboard' }}">全网态势</a>
+    <a href="{{ url_for('quality') }}" class="{{ 'active' if active_nav == 'quality' }}">质量监测</a>
+    <a href="{{ url_for('faults') }}" class="{{ 'active' if active_nav == 'faults' }}">故障管控</a>
+    <a href="{{ url_for('workorders') }}" class="{{ 'active' if active_nav == 'workorders' }}">运维工单</a>
+    <a href="{{ url_for('resources') }}" class="{{ 'active' if active_nav == 'resources' }}">资源管理</a>
+    <a href="{{ url_for('reports') }}" class="{{ 'active' if active_nav == 'reports' }}">运维分析</a>
+    <a href="{{ url_for('rules') }}" class="{{ 'active' if active_nav == 'rules' }}">告警规则</a>
+    <a href="{{ url_for('audit') }}" class="{{ 'active' if active_nav == 'audit' }}">安全审计</a>
+    {% if session.get('role') == 'admin' %}
+    <a href="{{ url_for('users') }}" class="{{ 'active' if active_nav == 'users' }}">用户权限</a>
+    {% endif %}
+  </nav>
+  <div class="topbar-user">
+    <span class="scope-tag">{{ '总部' if session.get('branch_id') is none else branch_name }}</span>
+    <span>{{ session.get('real_name') }}</span>
+    <a href="{{ url_for('logout') }}" class="btn-logout">退出</a>
+  </div>
+</header>
+{% endif %}
+
+<main class="page {% if not session.get('user_id') %}page-login{% endif %}">
+  {% if session.get('user_id') %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flash-area">
+      {% for category, message in messages %}
+      <div class="flash flash-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+{% if session.get('user_id') %}
+<div class="ai-fab" id="ai-fab" title="AI 运维小助理"><span>AI</span></div>
+<div class="ai-panel" id="ai-panel">
+  <div class="ai-head">
+    <span class="ai-title"><i class="ai-dot"></i>AI 运维小助理</span>
+    <button class="ai-close" id="ai-close" title="关闭">×</button>
+  </div>
+  <div class="ai-scope">已接入监控大屏全部数据 · 支持智能问答与运维日报生成</div>
+  <div class="ai-msgs" id="ai-msgs"></div>
+  <div class="ai-quick" id="ai-quick">
+    <button data-q="当前整体运行情况如何？">整体运行</button>
+    <button data-q="当前有哪些告警？">当前告警</button>
+    <button data-q="各试点运行情况">各试点</button>
+    <button data-q="工单闭环情况">工单闭环</button>
+    <button data-q="生成今日日报">生成日报</button>
+  </div>
+  <div class="ai-input-row">
+    <input id="ai-input" placeholder="输入问题，如：设备在线率？" autocomplete="off">
+    <button id="ai-send">发送</button>
+  </div>
+</div>
+{% endif %}
+
+<footer class="footer">中国石油工业5G独立专网试点 · 总部统一综合网管平台（演示原型）</footer>
+{% if request.endpoint == 'dashboard' %}
+</div><!-- /screen-scale -->
+{% endif %}
+{% block scripts %}{% endblock %}
+{% if session.get('user_id') %}
+<script>
+(function () {
+  var fab = document.getElementById('ai-fab'), panel = document.getElementById('ai-panel');
+  var msgs = document.getElementById('ai-msgs'), input = document.getElementById('ai-input');
+  if (!fab || !panel) return;
+  var inited = false;
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]; }); }
+  function addMsg(role, text) {
+    var d = document.createElement('div'); d.className = 'ai-msg ' + role;
+    var b = document.createElement('div'); b.className = 'ai-bubble'; b.textContent = text;
+    d.appendChild(b); msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return b;
+  }
+  function welcome() {
+    if (inited) return; inited = true;
+    addMsg('bot', '你好，我是 AI 运维小助理，已接入当前监控大屏全部数据。可以问我设备、告警、故障、工单、业务、资源、各试点情况，或让我生成今日运维日报。');
+  }
+  fab.addEventListener('click', function () {
+    panel.classList.toggle('show');
+    if (panel.classList.contains('show')) welcome();
+  });
+  document.getElementById('ai-close').addEventListener('click', function () { panel.classList.remove('show'); });
+  function ask(q) {
+    q = (q || '').trim(); if (!q) return;
+    input.value = ''; addMsg('user', q);
+    var loading = addMsg('bot', '正在分析监控数据…');
+    fetch('/api/assistant/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question: q})})
+      .then(function (r) { return r.json(); })
+      .then(function (d) { loading.textContent = d.answer || '暂无法回答'; msgs.scrollTop = msgs.scrollHeight; })
+      .catch(function () { loading.textContent = '网络异常，请稍后重试'; });
+  }
+  document.getElementById('ai-send').addEventListener('click', function () { ask(input.value); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') ask(input.value); });
+  function genReport() {
+    addMsg('user', '生成今日日报');
+    var loading = addMsg('bot', '正在汇总大屏数据并生成日报…');
+    fetch('/api/assistant/report').then(function (r) { return r.json(); }).then(function (d) {
+      loading.innerHTML = '<div class="ai-rpt"><button class="ai-dl">下载日报(.md)</button>'
+        + '<pre class="ai-rpt-pre">' + esc(d.markdown) + '</pre></div>';
+      loading.querySelector('.ai-dl').addEventListener('click', function () {
+        var blob = new Blob([d.markdown], {type: 'text/markdown;charset=utf-8'});
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+        a.download = d.filename || '运维日报.md'; a.click();
+      });
+      msgs.scrollTop = msgs.scrollHeight;
+    }).catch(function () { loading.textContent = '日报生成失败，请稍后重试'; });
+  }
+  document.getElementById('ai-quick').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.getAttribute('data-q') === '生成今日日报') genReport(); else ask(b.getAttribute('data-q'));
+  });
+})();
+</script>
+{% endif %}
+</body>
+</html>

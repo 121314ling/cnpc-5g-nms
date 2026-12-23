@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}故障集中管控{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>全网专网故障集中管控</h2>
+  <p class="page-sub">集中接收、汇总全网运行异常、质量劣化、设备告警、链路故障信息，统一展示、统一分类、统一预警、统一督办、统一归档</p>
+</div>
+
+{# 按网元设备类型统计 #}
+<div class="stat-grid stat-grid-4">
+  {% for t in type_stats %}
+  <div class="stat-card {{ {'core':'stat-blue','radio':'stat-cyan','transport':'stat-purple'}[t.device_type] }}">
+    <div class="stat-title">{{ {'core':'核心网','radio':'无线网','transport':'传输网'}[t.device_type] }}网元</div>
+    <div class="stat-nums">
+      <div class="num"><b>{{ t.total }}</b><span>总数</span></div>
+      <div class="num ok"><b>{{ t.in_net }}</b><span>在网</span></div>
+      <div class="num warn"><b>{{ t.alarm }}</b><span>告警</span></div>
+      <div class="num danger"><b>{{ t.fault }}</b><span>故障</span></div>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="stat-card stat-green"><div class="stat-title">故障处置状态</div>
+    <div class="stat-nums">
+      <div class="num warn"><b>{{ faults | selectattr('fault_status','equalto','pending') | list | length }}</b><span>待处理</span></div>
+      <div class="num"><b>{{ faults | selectattr('fault_status','equalto','processing') | list | length }}</b><span>处理中</span></div>
+      <div class="num ok"><b>{{ faults | selectattr('fault_status','equalto','recovered') | list | length }}</b><span>已恢复</span></div>
+      <div class="num mute"><b>{{ faults | selectattr('fault_status','equalto','archived') | list | length }}</b><span>已归档</span></div>
+    </div>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  {% if not branch_scope %}
+  <label>分支机构
+    <select name="branch_id">
+      <option value="">全部</option>
+      {% for b in branches %}
+      <option value="{{ b.id }}" {{ 'selected' if branch_filter == b.id|string }}>{{ b.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>故障类型
+    <select name="fault_type">
+      <option value="">全部</option>
+      {% for ft in fault_type_names %}
+      <option value="{{ ft }}" {{ 'selected' if type_filter == ft }}>{{ ft }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>故障状态
+    <select name="fault_status">
+      <option value="">全部</option>
+      {% for s, label in [('pending','待处理'),('processing','处理中'),('recovered','已恢复'),('archived','已归档')] %}
+      <option value="{{ s }}" {{ 'selected' if status_filter == s }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+</form>
+
+<div class="panel">
+  <div class="panel-head"><h3>故障信息（共 {{ faults|length }} 条）</h3></div>
+  <table class="table">
+    <thead><tr>
+      <th>故障时间</th><th>所属分支</th><th>故障类型</th><th>故障设备</th><th>故障内容</th><th>预估业务影响</th><th>故障状态</th><th>工单</th>
+    </tr></thead>
+    <tbody>
+      {% for f in faults %}
+      <tr>
+        <td>{{ f.fault_time }}</td>
+        <td>{{ f.branch_name }}</td>
+        <td><span class="tag {{ {'设备故障':'crit','链路中断':'warn','质量劣化':'minor','终端故障':'minor'}[f.fault_type] }}">{{ f.fault_type }}</span></td>
+        <td>{{ f.device_name or '-' }}<small class="muted">{{ f.device_code or '' }}</small></td>
+        <td class="cell-wrap">{{ f.fault_content }}</td>
+        <td class="cell-wrap">{{ f.business_impact }}</td>
+        <td><span class="tag {{ {'pending':'crit','processing':'warn','recovered':'ok','archived':'mute'}[f.fault_status] }}">
+          {{ {'pending':'待处理','processing':'处理中','recovered':'已恢复','archived':'已归档'}[f.fault_status] }}</span></td>
+        <td>
+          {% set wo = wo_map[f.id] %}
+          {% if wo %}
+            <a href="{{ url_for('workorder_detail', wo_id=wo.id) }}">{{ wo.order_no }}</a>
+          {% elif session.get('role') != 'viewer' and f.fault_status != 'archived' %}
+          <form method="post" action="{{ url_for('fault_create_order', fault_id=f.id) }}" class="inline-form">
+            <select name="priority" class="input-sm">
+              <option value="urgent">紧急</option>
+              <option value="important" selected>重要</option>
+              <option value="general">一般</option>
+            </select>
+            <button type="submit" class="btn btn-sm" onclick="return confirm('确认根据该故障生成工单？')">生成工单</button>
+          </form>
+          {% else %}-{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>工单统一督办说明</h3></div>
+  <ul class="note-list">
+    <li><b>自动生成</b>：匹配故障规则，满足条件自动创建工单，预填充故障时间、类型、设备、内容与预估业务影响。</li>
+    <li><b>手动生成</b>：运维人员补充特殊故障、线下发现问题，手工录入工单信息（上表"生成工单"按钮）。</li>
+    <li>工单分配责任人后流转跟踪，支持催办、备注、上传处置截图/日志，全程留痕。</li>
+    <li>工单办结（故障验证恢复、审核闭环）后自动归档，保留完整故障信息、处置过程与结果，供查询、复盘、统计分析。</li>
+  </ul>
+</div>
+{% endblock %}

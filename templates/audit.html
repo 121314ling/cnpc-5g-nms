@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}安全审计{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>分级权限与安全审计</h2>
+  <p class="page-sub">完整留存全网设备操作、业务变更、告警处置、账号登录全量日志，日志不可篡改，满足专网安全合规审计要求</p>
+</div>
+
+<div class="stat-grid stat-grid-4">
+  {% for t, label in [('login','账号登录'), ('device_op','设备操作'), ('business_change','业务变更'), ('workorder','工单操作')] %}
+  <div class="stat-card stat-cyan"><div class="stat-title">{{ label }}</div><div class="big-num">{{ type_cnt.get(t, 0) }}</div></div>
+  {% endfor %}
+</div>
+
+<form method="get" class="filter-bar">
+  {% if not branch_scope %}
+  <label>所属机构
+    <select name="branch_id">
+      <option value="">全部（含总部）</option>
+      {% for b in branches %}
+      <option value="{{ b.id }}" {{ 'selected' if branch_filter == b.id|string }}>{{ b.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>账号 <input type="text" name="username" value="{{ user_filter }}" placeholder="按账号检索"></label>
+  <label>操作类型
+    <select name="action_type">
+      <option value="">全部</option>
+      {% for t, label in [('login','账号登录'),('device_op','设备操作'),('business_change','业务变更'),('workorder','工单操作'),('rule','规则操作'),('permission','权限调整'),('other','其他')] %}
+      <option value="{{ t }}" {{ 'selected' if type_filter == t }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>起始日期 <input type="date" name="start" value="{{ start }}"></label>
+  <label>截止日期 <input type="date" name="end" value="{{ end }}"></label>
+  <button class="btn btn-primary btn-sm" type="submit">检索</button>
+  <a class="btn btn-sm" href="{{ url_for('audit_export') }}">导出日志 CSV</a>
+</form>
+
+<div class="panel">
+  <div class="panel-head"><h3>审计日志（最近 200 条）</h3>
+    <span class="panel-tip">日志不可篡改 · 支持按账号、时间、操作类型、分支机构检索 · 保留周期可配置</span>
+  </div>
+  <table class="table">
+    <thead><tr><th>时间</th><th>账号</th><th>所属机构</th><th>操作类型</th><th>操作</th><th>详情</th><th>IP</th><th>结果</th></tr></thead>
+    <tbody>
+      {% for l in logs %}
+      <tr>
+        <td>{{ l.created_time }}</td>
+        <td><b>{{ l.username }}</b></td>
+        <td>{{ l.bname or '总部' }}</td>
+        <td><span class="tag minor">{{ {'login':'账号登录','device_op':'设备操作','business_change':'业务变更','workorder':'工单操作','rule':'规则操作','permission':'权限调整','other':'其他'}[l.action_type] }}</span></td>
+        <td>{{ l.action }}</td>
+        <td class="cell-wrap">{{ l.detail }}</td>
+        <td><code>{{ l.ip }}</code></td>
+        <td><span class="tag {{ 'ok' if l.result == '成功' else 'crit' }}">{{ l.result }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

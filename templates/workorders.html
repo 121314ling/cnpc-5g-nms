@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}运维工单{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>全网故障工单统一督办</h2>
+  <p class="page-sub">按"派发—处理—反馈—评价"流程闭环管控，超时工单自动升级督办</p>
+</div>
+
+<div class="stat-grid stat-grid-4">
+  <div class="stat-card stat-blue"><div class="stat-title">工单总数</div><div class="big-num">{{ stats.total }}</div></div>
+  <div class="stat-card stat-cyan"><div class="stat-title">自动建单率</div><div class="big-num">{{ stats.auto_rate }}<small> %</small></div></div>
+  <div class="stat-card stat-green"><div class="stat-title">归档完成率</div><div class="big-num">{{ stats.archive_rate }}<small> %</small></div></div>
+  <div class="stat-card {{ 'stat-red' if stats.open > 4 else 'stat-purple' }}"><div class="stat-title">未闭环工单</div><div class="big-num">{{ stats.open }}</div></div>
+</div>
+
+<form method="get" class="filter-bar">
+  <label>工单状态
+    <select name="status">
+      <option value="">全部</option>
+      {% for s, label in status_names.items() %}
+      <option value="{{ s }}" {{ 'selected' if status_filter == s }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>故障等级
+    <select name="priority">
+      <option value="">全部</option>
+      {% for p, label in priority_names.items() %}
+      <option value="{{ p }}" {{ 'selected' if priority_filter == p }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+  {% if session.get('role') != 'viewer' %}
+  <a class="btn btn-primary btn-sm" href="{{ url_for('workorder_create') }}">+ 手动创建工单</a>
+  {% endif %}
+</form>
+
+<div class="panel">
+  <div class="panel-head"><h3>工单列表（共 {{ workorders|length }} 条）</h3></div>
+  <table class="table">
+    <thead><tr>
+      <th>工单号</th><th>来源</th><th>等级</th><th>故障设备</th><th>故障内容</th><th>责任人</th><th>创建时间</th><th>状态</th><th>操作</th>
+    </tr></thead>
+    <tbody>
+      {% for w in workorders %}
+      <tr>
+        <td><a href="{{ url_for('workorder_detail', wo_id=w.id) }}"><b>{{ w.order_no }}</b></a></td>
+        <td><span class="tag {{ 'minor' if w.source == 'auto' else 'mute' }}">{{ '自动生成' if w.source == 'auto' else '手动录入' }}</span></td>
+        <td><span class="tag {{ {'urgent':'crit','important':'warn','general':'minor'}[w.priority] }}">{{ priority_names[w.priority] }}</span></td>
+        <td>{{ w.fault_device }}</td>
+        <td class="cell-wrap">{{ w.fault_content }}</td>
+        <td>{{ w.assignee_name or '待派发' }}</td>
+        <td>{{ w.created_time }}</td>
+        <td><span class="tag {{ {'created':'mute','dispatched':'minor','processing':'warn','feedback':'warn','closed':'ok','archived':'ok'}[w.status] }}">{{ status_names[w.status] }}</span></td>
+        <td><a class="btn btn-sm" href="{{ url_for('workorder_detail', wo_id=w.id) }}">详情流转</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>处理时限要求（超时自动升级督办）</h3></div>
+  <table class="table table-narrow">
+    <thead><tr><th>故障等级</th><th>响应时限</th><th>解决时限</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag crit">紧急</span></td><td>15 分钟内响应</td><td>2 小时内解决</td></tr>
+      <tr><td><span class="tag warn">重要</span></td><td>30 分钟内响应</td><td>4 小时内解决</td></tr>
+      <tr><td><span class="tag minor">一般</span></td><td>2 小时内响应</td><td>8 小时内解决</td></tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}

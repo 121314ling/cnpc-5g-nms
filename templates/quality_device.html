@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}网元详情{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>网元详情 · {{ dev.device_name }}</h2>
+  <p class="page-sub">所属分支：{{ dev.branch_name }} · 设备类型：{{ {'core':'核心网','radio':'无线网','transport':'传输网'}[dev.device_type] }} · 状态：
+  <span class="tag {{ {'online':'ok','alarm':'warn','fault':'crit','offline':'mute'}[dev.status] }}">
+    {{ {'online':'在线','alarm':'告警','fault':'故障','offline':'离线'}[dev.status] }}</span></p>
+</div>
+
+<div class="info-grid">
+  <div class="info-item"><span>设备标识</span><b>{{ dev.device_code }}</b></div>
+  <div class="info-item"><span>设备型号</span><b>{{ dev.device_model }}</b></div>
+  <div class="info-item"><span>厂商</span><b>{{ dev.vendor }}</b></div>
+  <div class="info-item"><span>部署位置</span><b>{{ dev.location }}</b></div>
+  <div class="info-item"><span>管理 IP</span><b>{{ dev.ip }}</b></div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>受影响业务（正向查询）</h3></div>
+  {% if affected %}
+  <table class="table">
+    <thead><tr><th>业务名称</th><th>业务场景</th><th>所属分支</th><th>业务状态</th><th>链路查看</th></tr></thead>
+    <tbody>
+      {% for biz in affected %}
+      <tr>
+        <td><b>{{ biz.business_name }}</b></td>
+        <td>{{ biz.business_scene }}</td>
+        <td>{{ biz.branch_name }}</td>
+        <td><span class="tag {{ {'running':'ok','degraded':'warn','fault':'crit','stopped':'mute'}[biz.status] }}">
+          {{ {'running':'运行中','degraded':'质量劣化','fault':'故障','stopped':'停止'}[biz.status] }}</span></td>
+        <td><a class="btn btn-sm" href="{{ url_for('quality_business', biz_id=biz.id) }}">端到端链路</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">该网元当前未承载业务</p>{% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>网元 24 小时性能趋势</h3></div>
+  <div class="chart-grid">
+    {% for metric, label, unit, color in [('cpu_usage','CPU利用率','%','#0d6efd'),('mem_usage','内存利用率','%','#6610f2'),('latency_ms','转发时延','ms','#fd7e14'),('loss_rate','丢包率','%','#20c997')] %}
+    {% if metric in perf %}
+    <div class="chart-box"><h4>{{ label }}（{{ unit }}）</h4><div id="chart-{{ loop.index }}" class="mini-chart"></div></div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>网元相关告警（最近 8 条）</h3></div>
+  {% if alarms %}
+  <table class="table">
+    <thead><tr><th>告警时间</th><th>告警标题</th><th>告警级别</th><th>告警原因</th><th>状态</th></tr></thead>
+    <tbody>
+      {% for a in alarms %}
+      <tr>
+        <td>{{ a.alarm_time }}</td>
+        <td>{{ a.alarm_title }}</td>
+        <td><span class="tag {{ {'critical':'crit','major':'warn','minor':'minor','info':'mute'}[a.alarm_level] }}">{{ alarm_level_names[a.alarm_level] }}</span></td>
+        <td>{{ a.alarm_reason }}</td>
+        <td><span class="tag {{ 'crit' if a.status == 'active' else 'ok' }}">{{ '活跃' if a.status == 'active' else '已清除' }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">该网元暂无告警记录</p>{% endif %}
+</div>
+
+<a class="btn" href="{{ url_for('dashboard') }}">返回全网态势</a>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/echarts.min.js') }}"></script>
+<script>
+const perfData = {{ perf | tojson }};
+const colors = {'cpu_usage': '#0d6efd', 'mem_usage': '#6610f2', 'latency_ms': '#fd7e14', 'loss_rate': '#20c997'};
+let idx = 0;
+for (const [metric, pd] of Object.entries(perfData)) {
+  idx += 1;
+  const el = document.getElementById('chart-' + idx);
+  if (!el) continue;
+  const chart = echarts.init(el);
+  chart.setOption({
+    grid: {left: 40, right: 12, top: 12, bottom: 22},
+    tooltip: {trigger: 'axis'},
+    xAxis: {type: 'category', data: pd.times, axisLabel: {fontSize: 9, interval: 3}},
+    yAxis: {type: 'value', scale: true, axisLabel: {fontSize: 9}},
+    series: [{type: 'line', data: pd.values, smooth: true, showSymbol: false,
+              lineStyle: {color: colors[metric], width: 2},
+              areaStyle: {color: colors[metric], opacity: 0.12}}]
+  });
+  window.addEventListener('resize', () => chart.resize());
+}
+</script>
+{% endblock %}

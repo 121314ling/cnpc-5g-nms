@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}登录{% endblock %}
+{% block bodyclass %}login-body{% endblock %}
+{% block content %}
+<div class="login-scene">
+  <div class="login-grid"></div>
+  <div class="login-orb orb-1"></div>
+  <div class="login-orb orb-2"></div>
+  <div class="login-orb orb-3"></div>
+
+  <div class="login-shell">
+    <!-- 左侧品牌区 -->
+    <div class="login-brand">
+      <div class="lb-brand-row">
+
+        <div class="lb-brand-txt">
+          <b>中国石油工业5G独立专网</b>
+          <span>CNPC 5G PRIVATE NETWORK</span>
+        </div>
+      </div>
+      <h1>总部统一综合网管平台</h1>
+      <p class="lb-slogan">专网大脑 · 统一监控 · 统一调度 · 统一分析 · 统一审计</p>
+      <ul class="lb-features">
+        <li><i></i>全网态势一张图，四大试点专网一屏统览</li>
+        <li><i></i>端到端质量监测，关键 SLA 常态化监管</li>
+        <li><i></i>故障集中管控，工单全流程闭环督办</li>
+        <li><i></i>分级权限隔离与全量安全审计</li>
+      </ul>
+      <div class="lb-stats">
+        <div><b>4</b><span>试点单位</span></div>
+        <div><b>108</b><span>网元终端</span></div>
+        <div><b>7×24</b><span>全天候监控</span></div>
+        <div><b>99.9%</b><span>业务可用率</span></div>
+      </div>
+    </div>
+
+    <!-- 右侧登录面板 -->
+    <div class="login-panel">
+      <h2>账号登录</h2>
+      <p class="lp-sub">欢迎登录总部统一综合网管平台</p>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endwith %}
+      <form method="post" class="lp-form">
+        <label class="lp-field">
+          <span class="lp-ico">👤</span>
+          <input type="text" name="username" placeholder="请输入用户名" required autofocus>
+        </label>
+        <label class="lp-field">
+          <span class="lp-ico">🔒</span>
+          <input type="password" name="password" placeholder="请输入密码" required>
+        </label>
+        <button type="submit" class="lp-submit">登 录</button>
+      </form>
+      <div class="lp-tips">
+        <p class="lp-tips-title">演示账号（点击快速填入）</p>
+        <div class="lp-tip-grid">
+          <button type="button" class="lp-tip" onclick="fill('admin','admin123')">
+            <b>总部管理员</b><span>admin / admin123</span></button>
+          <button type="button" class="lp-tip" onclick="fill('hq_view','view123456')">
+            <b>总部查看员</b><span>hq_view / view123456</span></button>
+        </div>
+        <p class="lp-tips-note">总部管理员可管理全局，总部查看员为全网只读</p>
+      </div>
+    </div>
+  </div>
+  <div class="login-foot">中国石油工业5G独立专网试点 · 总部统一综合网管平台（演示原型）</div>
+</div>
+<script>
+function fill(u, p) {
+  document.querySelector('input[name=username]').value = u;
+  document.querySelector('input[name=password]').value = p;
+}
+</script>
+{% endblock %}

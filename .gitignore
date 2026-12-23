@@ -1,9 +1,0 @@
-__pycache__/
-*.py[cod]
-*.db
-*.db-journal
-*.sqlite3
-uploads/*
-!uploads/.gitkeep
-.env
-.DS_Store

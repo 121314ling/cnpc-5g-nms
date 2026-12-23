@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}工单详情{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>工单详情 · {{ wo.order_no }}</h2>
+  <p class="page-sub">所属分支：{{ wo.branch_name }} ·
+    状态：<span class="tag {{ {'created':'mute','dispatched':'minor','processing':'warn','feedback':'warn','closed':'ok','archived':'ok'}[wo.status] }}">{{ status_names[wo.status] }}</span> ·
+    等级：<span class="tag {{ {'urgent':'crit','important':'warn','general':'minor'}[wo.priority] }}">{{ priority_names[wo.priority] }}</span></p>
+</div>
+
+<div class="detail-grid">
+  <div class="panel">
+    <div class="panel-head"><h3>工单信息</h3>
+      <span class="panel-tip">响应时限 {{ resp_limit }} 分钟 · 解决时限 {{ solve_limit // 60 }} 小时</span>
+    </div>
+    <div class="info-grid">
+      <div class="info-item"><span>工单来源</span><b>{{ '故障规则自动生成' if wo.source == 'auto' else '运维人员手动录入' }}</b></div>
+      <div class="info-item"><span>故障时间</span><b>{{ wo.fault_time or '-' }}</b></div>
+      <div class="info-item"><span>故障类型</span><b>{{ wo.fault_type or '-' }}</b></div>
+      <div class="info-item"><span>故障设备</span><b>{{ wo.fault_device }}</b></div>
+      <div class="info-item"><span>责任人</span><b>{{ wo.assignee_name or '待派发' }}</b></div>
+      <div class="info-item"><span>创建时间</span><b>{{ wo.created_time }}</b></div>
+      <div class="info-item"><span>派发时间</span><b>{{ wo.dispatched_time or '-' }}
+        {% if resp_min is not none %}<small class="{{ 'text-danger' if not resp_ok else 'text-ok' }}">（{{ resp_min }} 分钟{{ ' · 超时' if not resp_ok else '' }}）</small>{% endif %}
+      </b></div>
+      <div class="info-item"><span>闭环时间</span><b>{{ wo.closed_time or '-' }}
+        {% if solve_min is not none %}<small class="{{ 'text-danger' if not solve_ok else 'text-ok' }}">（{{ solve_min }} 分钟{{ ' · 超时' if not solve_ok else '' }}）</small>{% endif %}
+      </b></div>
+      <div class="info-item info-wide"><span>故障内容</span><b>{{ wo.fault_content }}</b></div>
+      <div class="info-item info-wide"><span>预估业务影响</span><b>{{ wo.business_impact or '-' }}</b></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h3>工单流转操作</h3></div>
+    {% if session.get('role') == 'viewer' %}
+    <p class="empty">查看人员为只读角色，无工单操作权限</p>
+    {% else %}
+    <div class="flow-actions">
+      {% if wo.status == 'created' %}
+      <form method="post" action="{{ url_for('workorder_action', wo_id=wo.id) }}" class="flow-form">
+        <input type="hidden" name="action" value="dispatch">
+        <label>分配责任人
+          <select name="assignee_id" required>
+            {% for u in ops_users %}<option value="{{ u.id }}">{{ u.real_name }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">派发工单</button>
+      </form>
+      {% endif %}
+
+      {% if wo.status == 'dispatched' %}
+      <form method="post" action="{{ url_for('workorder_action', wo_id=wo.id) }}" class="flow-form">
+        <input type="hidden" name="action" value="accept">
+        <label>接单说明 <input type="text" name="detail" placeholder="现场排查情况（选填）"></label>
+        <button class="btn btn-primary" type="submit">确认接单（转处理中）</button>
+      </form>
+      {% endif %}
+
+      {% if wo.status in ('dispatched', 'processing') %}
+      <form method="post" action="{{ url_for('workorder_action', wo_id=wo.id) }}" class="flow-form">
+        <input type="hidden" name="action" value="urge">
+        <button class="btn" type="submit">催办提醒</button>
+      </form>
+      {% endif %}
+
+      {% if wo.status == 'processing' %}
+      <form method="post" action="{{ url_for('workorder_action', wo_id=wo.id) }}" class="flow-form" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="feedback">
+        <label>处理反馈 <textarea name="detail" rows="3" placeholder="故障处置结果说明"></textarea></label>
+        <label>处置截图 / 日志 <input type="file" name="evidence" accept=".png,.jpg,.jpeg,.log,.txt" class="input-file"></label>
+        <button class="btn btn-primary" type="submit" onclick="return confirm('确认提交处理反馈？')">提交处理反馈（转待审核）</button>
+      </form>
+      {% endif %}
+
+      {% if wo.status == 'feedback' %}
+      <form method="post" action="{{ url_for('workorder_action', wo_id=wo.id) }}" class="flow-form">
+        <input type="hidden" name="action" value="archive">
+        <button class="btn btn-primary" type="submit" onclick="return confirm('确认故障已验证恢复，审核闭环归档？')">审核闭环归档</button>
+      </form>
+      {% endif %}
+
+      {% if wo.status in ('created','dispatched','processing','feedback') %}
+      <form method="post" action="{{ url_for('workorder_action', wo_id=wo.id) }}" class="flow-form">
+        <input type="hidden" name="action" value="remark">
+        <label>流转备注 <input type="text" name="detail" placeholder="补充备注信息"></label>
+        <button class="btn" type="submit">添加备注</button>
+      </form>
+      {% endif %}
+
+      {% if wo.status == 'archived' %}
+      <p class="empty">工单已归档，完整故障信息、处置过程与结果保留供查询、复盘、统计分析</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>流转记录（全程留痕）</h3></div>
+  <div class="timeline">
+    {% for log in logs %}
+    <div class="timeline-item">
+      <span class="tag {{ {'创建':'minor','派发':'minor','接单':'warn','处理反馈':'warn','催办':'crit','备注':'mute','归档':'ok'}[log.action] }}">{{ log.action }}</span>
+      <b>{{ log.operator_name }}</b>
+      <span class="timeline-time">{{ log.created_time }}</span>
+      <p>{{ log.detail }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<a class="btn" href="{{ url_for('workorders') }}">返回工单列表</a>
+{% endblock %}

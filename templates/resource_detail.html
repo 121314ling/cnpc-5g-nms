@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}资源详情{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>资源详情 · {{ res.resource_name }}</h2>
+  <p class="page-sub">所属分支：{{ res.branch_name }} ·
+    状态：<span class="tag {{ {'normal':'ok','alarm':'warn','full':'crit'}[res.status] }}">
+    {{ {'normal':'正常','alarm':'预警','full':'高负载'}[res.status] }}</span></p>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>资源基本信息</h3></div>
+  <div class="info-grid">
+    <div class="info-item"><span>设备名称</span><b>{{ res.resource_name }}</b></div>
+    <div class="info-item"><span>设备标识</span><b>{{ res.resource_code }}</b></div>
+    <div class="info-item"><span>设备类型</span><b>{{ {'slice':'切片资源','bandwidth':'带宽资源','port':'端口资源'}[res.resource_type] }}</b></div>
+    <div class="info-item"><span>网络类型</span><b>{{ {'core':'核心网','radio':'无线网','transport':'传输网'}[res.network_type] }}</b></div>
+    <div class="info-item"><span>运行情况</span>
+      <b>{{ res.used }} / {{ res.capacity }} {{ res.unit }}
+      {% if res.capacity %}<small>（使用率 {{ (res.used / res.capacity * 100) | round(1) }}%）</small>{% endif %}</b>
+    </div>
+    <div class="info-item"><span>设备位置</span><b>{{ res.location }}</b></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>资源使用率</h3></div>
+  <div class="usage-bar-wrap">
+    <div class="usage-bar {{ {'normal':'','alarm':'rate-warn','full':'rate-crit'}[res.status] }}">
+      <i style="width: {{ (res.used / res.capacity * 100) | round(1) if res.capacity else 0 }}%"></i>
+    </div>
+    <span class="usage-text">{{ res.used }} / {{ res.capacity }} {{ res.unit }}</span>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>所关联的业务</h3></div>
+  <table class="table">
+    <thead><tr><th>业务名称</th><th>业务场景</th><th>状态</th></tr></thead>
+    <tbody>
+      {% for biz in related_biz %}
+      <tr><td><a href="{{ url_for('quality_business', biz_id=biz.id) }}">{{ biz.business_name }}</a></td>
+        <td>{{ biz.business_scene }}</td>
+        <td><span class="tag {{ {'running':'ok','degraded':'warn','fault':'crit','stopped':'mute'}[biz.status] }}">
+          {{ {'running':'运行中','degraded':'质量劣化','fault':'故障','stopped':'停止'}[biz.status] }}</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>所关联的告警信息</h3></div>
+  <table class="table">
+    <thead><tr><th>告警时间</th><th>告警设备</th><th>告警标题</th><th>级别</th><th>状态</th></tr></thead>
+    <tbody>
+      {% for a in related_alarms %}
+      <tr><td>{{ a.alarm_time }}</td><td>{{ a.device_name }}</td><td>{{ a.alarm_title }}</td>
+        <td><span class="tag {{ {'critical':'crit','major':'warn','minor':'minor','info':'mute'}[a.alarm_level] }}">
+          {{ {'critical':'紧急','major':'重要','minor':'次要','info':'提示'}[a.alarm_level] }}</span></td>
+        <td><span class="tag {{ 'crit' if a.status == 'active' else 'ok' }}">{{ '活跃' if a.status == 'active' else '已清除' }}</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>所关联的故障记录</h3></div>
+  <table class="table">
+    <thead><tr><th>故障时间</th><th>故障类型</th><th>故障内容</th><th>状态</th></tr></thead>
+    <tbody>
+      {% for f in related_faults %}
+      <tr><td>{{ f.fault_time }}</td><td>{{ f.fault_type }}</td><td class="cell-wrap">{{ f.fault_content }}</td>
+        <td><span class="tag {{ {'pending':'crit','processing':'warn','recovered':'ok','archived':'mute'}[f.fault_status] }}">
+          {{ {'pending':'待处理','processing':'处理中','recovered':'已恢复','archived':'已归档'}[f.fault_status] }}</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3>历史工单</h3></div>
+  <table class="table">
+    <thead><tr><th>工单号</th><th>故障设备</th><th>责任人</th><th>状态</th><th>详情</th></tr></thead>
+    <tbody>
+      {% for w in related_wo %}
+      <tr><td><a href="{{ url_for('workorder_detail', wo_id=w.id) }}">{{ w.order_no }}</a></td>
+        <td>{{ w.fault_device }}</td><td>{{ w.assignee_name or '待派发' }}</td>
+        <td><span class="tag {{ {'created':'mute','dispatched':'minor','processing':'warn','feedback':'warn','closed':'ok','archived':'ok'}[w.status] }}">
+          {{ {'created':'待派发','dispatched':'已派发','processing':'处理中','feedback':'待审核','closed':'已闭环','archived':'已归档'}[w.status] }}</span></td>
+        <td><a class="btn btn-sm" href="{{ url_for('workorder_detail', wo_id=w.id) }}">查看</a></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<a class="btn" href="{{ url_for('resources') }}">返回资源台账</a>
+{% endblock %}
